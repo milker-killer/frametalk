@@ -1,0 +1,11 @@
+# FrameTalk 后端依赖（第一版）
+# 注意：仅新增/声明必要依赖，不随意升级已有模型相关版本。
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9
+pydantic>=2.5
+
+# 可选：用于解析视频时长；缺失时自动回退到系统 ffprobe。
+# opencv-python>=4.8
+
+# 说明：FFmpeg / FFprobe 为系统级依赖，需在 GPU 服务器上单独安装。

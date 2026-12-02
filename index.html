@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FrameTalk — 视频帧问答 Demo</title>
+<meta name="description" content="FrameTalk：上传视频、暂停锁定当前帧，并向 VLM 提问的视频帧问答前端 Demo。" />
+<meta name="theme-color" content="#050506" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%236366f1'/%3E%3Cpath d='M9.6 7.4v9.2l7.2-4.6z' fill='%23ffffff'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="ambient" aria-hidden="true">
+  <div class="ambient-orb a"></div>
+  <div class="ambient-orb b"></div>
+  <div class="ambient-grid"></div>
+</div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+          <path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5A2.5 2.5 0 0 1 18.5 21H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16" />
+          <path d="M10.4 9.1v5.8l5-2.9z" fill="currentColor" stroke="none" />
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">FrameTalk</span>
+        <span class="brand-sub">视频帧问答 · VLM Demo</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="chip" id="backendChip" title="正在检测推理服务">
+        <span class="pulse"></span>
+        <span id="backendLabel">检测后端…</span>
+      </div>
+      <button class="btn btn-ghost" id="btnReplace" type="button" hidden>更换视频</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="dropzone" id="dropzone">
+      <div class="dz-glow" aria-hidden="true"></div>
+      <div class="dropzone-inner">
+        <div class="upload-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" />
+            <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+          </svg>
+        </div>
+        <h1 class="dz-title">拖入一段视频，开始逐帧提问</h1>
+        <p class="dz-sub">Demo 面向 1 分钟以内的片段 · 支持 MP4 / WebM / MOV</p>
+        <div class="upload-actions">
+          <button class="btn btn-primary" id="btnPick" type="button">选择视频文件</button>
+          <span class="or">或粘贴链接</span>
+          <input class="url-input" id="urlInput" type="url" placeholder="https://… 视频地址" spellcheck="false" />
+        </div>
+        <ul class="dz-notes">
+          <li><span class="tick"></span>暂停后自动锁定当前画面</li>
+          <li><span class="tick"></span>可针对完整视频或当前帧提问</li>
+          <li><span class="tick"></span>选择后自动上传后端分析，本地播放同时保留</li>
+        </ul>
+      </div>
+      <input type="file" id="fileInput" accept="video/*" hidden />
+    </section>
+
+    <section class="workspace" id="workspace" hidden>
+      <div class="player-col">
+        <div class="panel player-panel" id="playerPanel">
+          <div class="video-shell" id="videoShell">
+            <video id="video" playsinline preload="metadata"></video>
+            <div class="video-veil" id="videoVeil"><span>视频加载中…</span></div>
+
+            <div class="paused-badge" id="pausedBadge" hidden>
+              <span class="rec-dot"></span>
+              <span>已暂停 · 这一帧已锁定</span>
+            </div>
+
+            <div class="controls" id="controls">
+              <div class="track-wrap">
+                <div class="track" id="track" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <div class="track-fill" id="trackFill"></div>
+                  <div class="track-marks" id="trackMarks"></div>
+                  <div class="track-thumb" id="trackThumb"></div>
+                  <div class="track-tip" id="trackTip">00:00.0</div>
+                </div>
+              </div>
+              <div class="controls-row">
+                <button class="play-btn" id="playBtn" type="button" aria-label="播放"></button>
+                <div class="timecode">
+                  <span id="timeNow">00:00.0</span>
+                  <span class="tc-sep">/</span>
+                  <span id="timeTotal">00:00.0</span>
+                </div>
+                <div class="spacer"></div>
+                <button class="icon-btn" id="muteBtn" type="button" aria-label="静音">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 5 6.5 8.8H3.5v6.4h3L11 19z" />
+                    <path class="wave" d="M15 9.5a3.5 3.5 0 0 1 0 5M17.8 6.8a7 7 0 0 1 0 10.4" />
+                  </svg>
+                </button>
+                <button class="icon-btn" id="fullBtn" type="button" aria-label="全屏">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="upload-bar" id="uploadBar" hidden>
+          <div class="upload-bar-track"><div class="upload-bar-fill" id="uploadFill"></div></div>
+          <span class="upload-bar-text" id="uploadText">准备上传…</span>
+        </div>
+        <div class="player-hint">
+          <span class="hint-dot"></span>
+          <span id="hintText">按 <kbd>空格</kbd> 播放 / 暂停；暂停后即可在右侧提问</span>
+        </div>
+      </div>
+
+      <aside class="panel chat-panel">
+        <div class="chat-head">
+          <div>
+            <h2>对话 <span class="mode-badge" id="modeBadge" hidden>MOCK 模式</span></h2>
+            <p id="chatSub">当前引用帧：未锁定</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btnClear" type="button">清空</button>
+        </div>
+
+        <div class="ctx-strip" id="ctxStrip" hidden>
+          <img id="ctxThumb" alt="引用的视频帧" />
+          <div class="ctx-meta">
+            <span class="ctx-label">引用帧</span>
+            <span class="ctx-time" id="ctxTime">00:00.0</span>
+          </div>
+          <button class="icon-btn tiny" id="ctxClear" type="button" aria-label="取消引用">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="messages" id="messages" aria-live="polite"></div>
+
+        <div class="mode-switch" id="modeSwitch" role="tablist" aria-label="问答模式">
+          <button type="button" class="mode-btn is-active" data-mode="video">完整视频</button>
+          <button type="button" class="mode-btn" data-mode="frame">当前帧</button>
+        </div>
+
+        <form class="composer" id="composer">
+          <div class="composer-box">
+            <textarea id="askInput" rows="1" placeholder="暂停视频后即可提问…" disabled></textarea>
+            <button class="send-btn" id="sendBtn" type="submit" aria-label="发送" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4.5 12h13M12 5.5l6 6.5-6 6.5" />
+              </svg>
+            </button>
+          </div>
+          <div class="composer-foot">
+            <span id="composerState">载入视频后开始</span>
+            <span class="keys"><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行</span>
+          </div>
+        </form>
+      </aside>
+    </section>
+  </main>
+</div>
+
+<canvas id="frameCanvas" hidden></canvas>
+<div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
